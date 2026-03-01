@@ -1,0 +1,1258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Crafting Table</title>
+  <style>
+    /* ── Reset & base ────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --panel:   #c6c6c6;
+      --slot:    #8b8b8b;
+      --dark:    #373737;
+      --border-l: #ffffff;
+      --border-d: #555555;
+      --body-bg: #1a1a2e;
+      --text:    #ffffff;
+      --accent:  #f7c948;
+    }
+    body {
+      background: var(--body-bg);
+      font-family: 'Courier New', Courier, monospace;
+      color: var(--text);
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 10px 8px 90px;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* ── Page title ──────────────────────────────────────────────── */
+    #page-title {
+      font-size: clamp(0.8rem, 4vw, 1.1rem);
+      letter-spacing: 3px;
+      text-align: center;
+      text-transform: uppercase;
+      text-shadow: 2px 2px 0 #000, -1px -1px 0 #000;
+      padding: 8px 0 12px;
+      color: var(--accent);
+    }
+
+    /* ── Panel (inventory / crafting box) ───────────────────────── */
+    .panel {
+      background: var(--panel);
+      border: 3px solid;
+      border-color: var(--border-l) var(--border-d) var(--border-d) var(--border-l);
+      padding: 10px;
+      width: 100%;
+      max-width: 420px;
+      margin-bottom: 4px;
+    }
+    .section-label {
+      font-size: 0.6rem;
+      color: #3f3f3f;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+
+    /* ── Slots ───────────────────────────────────────────────────── */
+    .slot {
+      background: var(--slot);
+      border: 2px solid;
+      border-color: var(--dark) var(--border-l) var(--border-l) var(--dark);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      position: relative;
+      touch-action: manipulation;
+      flex-shrink: 0;
+    }
+    .slot img {
+      image-rendering: pixelated;
+      pointer-events: none;
+    }
+    .slot .badge {
+      position: absolute;
+      bottom: 1px;
+      right: 2px;
+      font-size: 0.55rem;
+      font-weight: bold;
+      color: #fff;
+      text-shadow: 1px 1px 0 #000, -1px 0 0 #000, 0 -1px 0 #000;
+      pointer-events: none;
+    }
+    .slot:active { filter: brightness(1.4); }
+    .slot.held-highlight { outline: 2px solid var(--accent); z-index: 2; }
+    /* Fallback letter when item texture fails to load */
+    .slot-fb {
+      display: none;
+      font-size: 0.65rem;
+      font-weight: bold;
+      color: #fff;
+      text-shadow: 1px 1px 0 #000;
+      pointer-events: none;
+      line-height: 1;
+    }
+
+    /* ── Crafting panel ──────────────────────────────────────────── */
+    #crafting-area {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      flex-wrap: nowrap;
+    }
+    #craft-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 56px);
+      grid-template-rows: repeat(3, 56px);
+      gap: 3px;
+      flex-shrink: 0;
+    }
+    .craft-slot { width: 56px; height: 56px; }
+    .craft-slot img { width: 40px; height: 40px; }
+
+    /* arrow */
+    #craft-arrow {
+      width: 34px;
+      height: 22px;
+      flex-shrink: 0;
+      opacity: 0.7;
+      transition: opacity 0.2s;
+    }
+    #craft-arrow.lit { opacity: 1; filter: drop-shadow(0 0 4px var(--accent)); }
+
+    /* output slot */
+    #output-slot {
+      width: 68px;
+      height: 68px;
+      background: #7a7a7a;
+      flex-shrink: 0;
+      transition: background 0.15s;
+    }
+    #output-slot.has-result { background: var(--slot); }
+    #output-slot img { width: 50px; height: 50px; }
+
+    .craft-controls {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 6px;
+      gap: 4px;
+    }
+
+    /* ── Inventory panel ─────────────────────────────────────────── */
+    #inv-tabs {
+      display: flex;
+      gap: 2px;
+      margin-bottom: 6px;
+    }
+    .inv-tab {
+      flex: 1;
+      padding: 5px 2px;
+      background: var(--slot);
+      border: 2px solid;
+      border-color: var(--dark) var(--border-l) var(--border-l) var(--dark);
+      cursor: pointer;
+      font-size: 0.58rem;
+      text-align: center;
+      color: var(--text);
+      touch-action: manipulation;
+      font-family: inherit;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .inv-tab.active {
+      background: var(--panel);
+      border-color: var(--border-l) var(--border-d) var(--border-d) var(--border-l);
+      color: #3f3f3f;
+    }
+
+    #inv-grid {
+      display: grid;
+      grid-template-columns: repeat(9, 1fr);
+      gap: 2px;
+    }
+    .inv-slot { aspect-ratio: 1; }
+    .inv-slot img { width: 70%; height: 70%; }
+
+    /* ── Held-item bar (fixed bottom) ────────────────────────────── */
+    #held-bar {
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      background: rgba(0, 0, 0, 0.92);
+      border-top: 2px solid #444;
+      padding: 8px 12px;
+      display: none;
+      align-items: center;
+      gap: 10px;
+      z-index: 60;
+    }
+    #held-bar.visible { display: flex; }
+    #held-preview {
+      width: 48px; height: 48px;
+      background: var(--slot);
+      border: 2px solid;
+      border-color: var(--dark) var(--border-l) var(--border-l) var(--dark);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    #held-preview img { width: 36px; height: 36px; image-rendering: pixelated; }
+    #held-name {
+      flex: 1;
+      font-size: 0.8rem;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    #deselect-btn {
+      background: none;
+      border: 1px solid #666;
+      color: #aaa;
+      width: 30px; height: 30px;
+      cursor: pointer;
+      font-size: 1.1rem;
+      line-height: 1;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: manipulation;
+    }
+    #deselect-btn:active { color: #fff; border-color: #999; }
+
+    /* ── Toast ───────────────────────────────────────────────────── */
+    #toast {
+      position: fixed;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(0,0,0,0.88);
+      color: var(--text);
+      padding: 7px 16px;
+      font-size: 0.8rem;
+      border-left: 3px solid var(--accent);
+      opacity: 0;
+      transition: opacity 0.3s;
+      pointer-events: none;
+      z-index: 100;
+      white-space: nowrap;
+    }
+    #toast.show { opacity: 1; }
+
+    /* ── Button ──────────────────────────────────────────────────── */
+    .mc-btn {
+      background: var(--panel);
+      border: 2px solid;
+      border-color: var(--border-l) var(--border-d) var(--border-d) var(--border-l);
+      padding: 5px 14px;
+      font-family: inherit;
+      font-size: 0.7rem;
+      color: #3f3f3f;
+      cursor: pointer;
+      letter-spacing: 0.5px;
+      touch-action: manipulation;
+    }
+    .mc-btn:active { border-color: var(--border-d) var(--border-l) var(--border-l) var(--border-d); }
+
+    /* ── Tooltip ─────────────────────────────────────────────────── */
+    #tooltip {
+      position: fixed;
+      background: rgba(16, 0, 16, 0.94);
+      border: 1px solid #a040ff;
+      color: #fff;
+      padding: 5px 8px;
+      font-size: 0.7rem;
+      pointer-events: none;
+      z-index: 90;
+      display: none;
+      max-width: 160px;
+    }
+
+    /* ── Hint ────────────────────────────────────────────────────── */
+    #hint {
+      font-size: 0.62rem;
+      color: #aaa;
+      text-align: center;
+      margin-bottom: 8px;
+      line-height: 1.4;
+    }
+    #hint strong { color: var(--accent); }
+
+    /* ── Recipe Book Modal ───────────────────────────────────────── */
+    #recipe-modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.65);
+      z-index: 70;
+      display: none;
+      overflow-y: auto;
+      padding: 10px 8px 80px;
+    }
+    #recipe-modal.open { display: block; }
+    .rm-inner {
+      background: var(--panel);
+      border: 3px solid;
+      border-color: var(--border-l) var(--border-d) var(--border-d) var(--border-l);
+      max-width: 420px;
+      margin: 0 auto;
+      padding: 10px;
+    }
+    .rm-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+    .rm-title { font-size: 0.75rem; color: #3f3f3f; letter-spacing: 1px; }
+    .rm-search {
+      width: 100%;
+      margin-bottom: 8px;
+      padding: 5px 8px;
+      font-family: inherit;
+      font-size: 0.72rem;
+      background: var(--slot);
+      border: 2px solid;
+      border-color: var(--dark) var(--border-l) var(--border-l) var(--dark);
+      color: #fff;
+      outline: none;
+    }
+    .rm-search::placeholder { color: #bbb; }
+    .recipe-entry {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 2px;
+      border-bottom: 1px solid #b0b0b0;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .recipe-entry:active { background: rgba(0,0,0,0.08); }
+    .recipe-mini-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 20px);
+      grid-template-rows: repeat(3, 20px);
+      gap: 1px;
+      flex-shrink: 0;
+    }
+    .rms {
+      width: 20px; height: 20px;
+      background: var(--slot);
+      border: 1px solid var(--dark);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 0.45rem; color: #fff; overflow: hidden;
+    }
+    .rms img { width: 15px; height: 15px; image-rendering: pixelated; }
+    .rm-arr { color: #777; font-size: 0.9rem; flex-shrink: 0; }
+    .rm-result {
+      flex: 1;
+      font-size: 0.68rem;
+      color: #3f3f3f;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .rm-result img { width: 22px; height: 22px; image-rendering: pixelated; flex-shrink: 0; }
+  </style>
+</head>
+<body>
+
+<div id="page-title">⚒ Crafting Table</div>
+<p id="hint">Tap an ingredient → tap a crafting slot. Tap <strong>output</strong> to collect.</p>
+
+<!-- ── Crafting Panel ─────────────────────────────────────────────── -->
+<div class="panel" id="crafting-panel">
+  <div class="section-label">Crafting</div>
+  <div id="crafting-area">
+    <div id="craft-grid"><!-- filled by JS --></div>
+    <svg id="craft-arrow" viewBox="0 0 34 22" xmlns="http://www.w3.org/2000/svg">
+      <rect x="0" y="9" width="22" height="4" fill="#888"/>
+      <polygon points="20,2 34,11 20,20" fill="#888"/>
+    </svg>
+    <div class="slot" id="output-slot" title="Output"></div>
+  </div>
+  <div class="craft-controls">
+    <button class="mc-btn" id="recipe-btn">📖 Recipes</button>
+    <button class="mc-btn" id="clear-btn">✕ Clear Grid</button>
+  </div>
+</div>
+
+<!-- ── Recipe Book Modal ──────────────────────────────────────────── -->
+<div id="recipe-modal">
+  <div class="rm-inner">
+    <div class="rm-header">
+      <span class="rm-title">📖 RECIPE BOOK</span>
+      <button class="mc-btn" id="recipe-close-btn">✕ Close</button>
+    </div>
+    <input class="rm-search" id="recipe-search" type="search" placeholder="Search recipes…" autocomplete="off" />
+    <div id="recipe-list"></div>
+  </div>
+</div>
+
+<!-- ── Inventory Panel ────────────────────────────────────────────── -->
+<div class="panel" id="inventory-panel">
+  <div class="section-label">Ingredients</div>
+  <div id="inv-tabs"></div>
+  <div id="inv-grid"></div>
+</div>
+
+<!-- ── Held-item bar ──────────────────────────────────────────────── -->
+<div id="held-bar">
+  <div id="held-preview"></div>
+  <span id="held-name">–</span>
+  <button id="deselect-btn" title="Deselect">✕</button>
+</div>
+
+<!-- ── Toast ──────────────────────────────────────────────────────── -->
+<div id="toast"></div>
+
+<!-- ── Tooltip ────────────────────────────────────────────────────── -->
+<div id="tooltip"></div>
+
+<script>
+/* ================================================================
+   ASSETS
+   External dependency: InventivetalentDev/minecraft-assets (MIT)
+   Textures hosted on GitHub raw content CDN. The app degrades
+   gracefully (fallback initials) when images cannot be fetched.
+   ================================================================ */
+const BASE = 'https://raw.githubusercontent.com/InventivetalentDev/minecraft-assets/1.18/assets/minecraft/textures/';
+function t(p) { return BASE + p + '.png'; }
+
+/* ================================================================
+   ITEM DEFINITIONS  { name, img }
+   ================================================================ */
+const ITEMS = {
+  // ── Wood & Plants ─────────────────────────────────────────────
+  oak_log:           { name: 'Oak Log',              img: t('block/oak_log') },
+  spruce_log:        { name: 'Spruce Log',            img: t('block/spruce_log') },
+  birch_log:         { name: 'Birch Log',             img: t('block/birch_log') },
+  jungle_log:        { name: 'Jungle Log',            img: t('block/jungle_log') },
+  acacia_log:        { name: 'Acacia Log',            img: t('block/acacia_log') },
+  dark_oak_log:      { name: 'Dark Oak Log',          img: t('block/dark_oak_log') },
+  oak_planks:        { name: 'Oak Planks',            img: t('block/oak_planks') },
+  spruce_planks:     { name: 'Spruce Planks',         img: t('block/spruce_planks') },
+  birch_planks:      { name: 'Birch Planks',          img: t('block/birch_planks') },
+  jungle_planks:     { name: 'Jungle Planks',         img: t('block/jungle_planks') },
+  acacia_planks:     { name: 'Acacia Planks',         img: t('block/acacia_planks') },
+  dark_oak_planks:   { name: 'Dark Oak Planks',       img: t('block/dark_oak_planks') },
+  stick:             { name: 'Stick',                 img: t('item/stick') },
+  // ── Stone ─────────────────────────────────────────────────────
+  cobblestone:       { name: 'Cobblestone',           img: t('block/cobblestone') },
+  stone:             { name: 'Stone',                 img: t('block/stone') },
+  stone_bricks:      { name: 'Stone Bricks',          img: t('block/stone_bricks') },
+  mossy_cobblestone: { name: 'Mossy Cobblestone',     img: t('block/mossy_cobblestone') },
+  granite:           { name: 'Granite',               img: t('block/granite') },
+  diorite:           { name: 'Diorite',               img: t('block/diorite') },
+  andesite:          { name: 'Andesite',              img: t('block/andesite') },
+  // ── Ores & Minerals ───────────────────────────────────────────
+  coal:              { name: 'Coal',                  img: t('item/coal') },
+  charcoal:          { name: 'Charcoal',              img: t('item/charcoal') },
+  iron_ingot:        { name: 'Iron Ingot',            img: t('item/iron_ingot') },
+  gold_ingot:        { name: 'Gold Ingot',            img: t('item/gold_ingot') },
+  diamond:           { name: 'Diamond',               img: t('item/diamond') },
+  emerald:           { name: 'Emerald',               img: t('item/emerald') },
+  lapis_lazuli:      { name: 'Lapis Lazuli',          img: t('item/lapis_lazuli') },
+  redstone:          { name: 'Redstone',              img: t('item/redstone') },
+  glowstone_dust:    { name: 'Glowstone Dust',        img: t('item/glowstone_dust') },
+  nether_quartz:     { name: 'Nether Quartz',         img: t('item/quartz') },
+  // ── Terrain ───────────────────────────────────────────────────
+  sand:              { name: 'Sand',                  img: t('block/sand') },
+  gravel:            { name: 'Gravel',                img: t('block/gravel') },
+  dirt:              { name: 'Dirt',                  img: t('block/dirt') },
+  glass:             { name: 'Glass',                 img: t('block/glass') },
+  obsidian:          { name: 'Obsidian',              img: t('block/obsidian') },
+  netherrack:        { name: 'Netherrack',            img: t('block/netherrack') },
+  snowball:          { name: 'Snowball',               img: t('item/snowball') },
+  clay_ball:         { name: 'Clay Ball',             img: t('item/clay_ball') },
+  brick:             { name: 'Brick',                 img: t('item/brick') },
+  nether_brick:      { name: 'Nether Brick',          img: t('item/nether_brick') },
+  // ── Natural/Organic ───────────────────────────────────────────
+  string:            { name: 'String',                img: t('item/string') },
+  white_wool:        { name: 'White Wool',            img: t('block/white_wool') },
+  feather:           { name: 'Feather',               img: t('item/feather') },
+  leather:           { name: 'Leather',               img: t('item/leather') },
+  slimeball:         { name: 'Slimeball',             img: t('item/slimeball') },
+  flint:             { name: 'Flint',                 img: t('item/flint') },
+  gunpowder:         { name: 'Gunpowder',             img: t('item/gunpowder') },
+  bone:              { name: 'Bone',                  img: t('item/bone') },
+  blaze_rod:         { name: 'Blaze Rod',             img: t('item/blaze_rod') },
+  // ── Plants & Food Ingredients ─────────────────────────────────
+  sugar_cane:        { name: 'Sugar Cane',            img: t('item/sugar_cane') },
+  wheat:             { name: 'Wheat',                 img: t('item/wheat') },
+  paper:             { name: 'Paper',                 img: t('item/paper') },
+  book:              { name: 'Book',                  img: t('item/book') },
+  sugar:             { name: 'Sugar',                 img: t('item/sugar') },
+  cocoa_beans:       { name: 'Cocoa Beans',           img: t('item/cocoa_beans') },
+  egg:               { name: 'Egg',                   img: t('item/egg') },
+  bowl:              { name: 'Bowl',                  img: t('item/bowl') },
+  red_mushroom:      { name: 'Red Mushroom',          img: t('block/red_mushroom') },
+  brown_mushroom:    { name: 'Brown Mushroom',        img: t('block/brown_mushroom') },
+  milk_bucket:       { name: 'Milk Bucket',           img: t('item/milk_bucket') },
+  // ── Special Crafting Ingredients ─────────────────────────────
+  arrow:             { name: 'Arrow',                 img: t('item/arrow') },
+  bow:               { name: 'Bow',                   img: t('item/bow') },
+  piston:            { name: 'Piston',                img: t('block/piston_top_normal') },
+  chest:             { name: 'Chest',                 img: t('block/oak_planks') },
+  tripwire_hook:     { name: 'Tripwire Hook',         img: t('item/tripwire_hook') },
+
+  // ── RESULT ITEMS (also usable as ingredients) ─────────────────
+  // Tools
+  wooden_sword:      { name: 'Wooden Sword',          img: t('item/wooden_sword') },
+  wooden_pickaxe:    { name: 'Wooden Pickaxe',        img: t('item/wooden_pickaxe') },
+  wooden_axe:        { name: 'Wooden Axe',            img: t('item/wooden_axe') },
+  wooden_shovel:     { name: 'Wooden Shovel',         img: t('item/wooden_shovel') },
+  wooden_hoe:        { name: 'Wooden Hoe',            img: t('item/wooden_hoe') },
+  stone_sword:       { name: 'Stone Sword',           img: t('item/stone_sword') },
+  stone_pickaxe:     { name: 'Stone Pickaxe',         img: t('item/stone_pickaxe') },
+  stone_axe:         { name: 'Stone Axe',             img: t('item/stone_axe') },
+  stone_shovel:      { name: 'Stone Shovel',          img: t('item/stone_shovel') },
+  stone_hoe:         { name: 'Stone Hoe',             img: t('item/stone_hoe') },
+  iron_sword:        { name: 'Iron Sword',            img: t('item/iron_sword') },
+  iron_pickaxe:      { name: 'Iron Pickaxe',          img: t('item/iron_pickaxe') },
+  iron_axe:          { name: 'Iron Axe',              img: t('item/iron_axe') },
+  iron_shovel:       { name: 'Iron Shovel',           img: t('item/iron_shovel') },
+  iron_hoe:          { name: 'Iron Hoe',              img: t('item/iron_hoe') },
+  golden_sword:      { name: 'Golden Sword',          img: t('item/golden_sword') },
+  golden_pickaxe:    { name: 'Golden Pickaxe',        img: t('item/golden_pickaxe') },
+  golden_axe:        { name: 'Golden Axe',            img: t('item/golden_axe') },
+  golden_shovel:     { name: 'Golden Shovel',         img: t('item/golden_shovel') },
+  golden_hoe:        { name: 'Golden Hoe',            img: t('item/golden_hoe') },
+  diamond_sword:     { name: 'Diamond Sword',         img: t('item/diamond_sword') },
+  diamond_pickaxe:   { name: 'Diamond Pickaxe',       img: t('item/diamond_pickaxe') },
+  diamond_axe:       { name: 'Diamond Axe',           img: t('item/diamond_axe') },
+  diamond_shovel:    { name: 'Diamond Shovel',        img: t('item/diamond_shovel') },
+  diamond_hoe:       { name: 'Diamond Hoe',           img: t('item/diamond_hoe') },
+  // Armor
+  leather_helmet:     { name: 'Leather Helmet',       img: t('item/leather_helmet') },
+  leather_chestplate: { name: 'Leather Chestplate',   img: t('item/leather_chestplate') },
+  leather_leggings:   { name: 'Leather Leggings',     img: t('item/leather_leggings') },
+  leather_boots:      { name: 'Leather Boots',        img: t('item/leather_boots') },
+  iron_helmet:        { name: 'Iron Helmet',          img: t('item/iron_helmet') },
+  iron_chestplate:    { name: 'Iron Chestplate',      img: t('item/iron_chestplate') },
+  iron_leggings:      { name: 'Iron Leggings',        img: t('item/iron_leggings') },
+  iron_boots:         { name: 'Iron Boots',           img: t('item/iron_boots') },
+  golden_helmet:      { name: 'Golden Helmet',        img: t('item/golden_helmet') },
+  golden_chestplate:  { name: 'Golden Chestplate',    img: t('item/golden_chestplate') },
+  golden_leggings:    { name: 'Golden Leggings',      img: t('item/golden_leggings') },
+  golden_boots:       { name: 'Golden Boots',         img: t('item/golden_boots') },
+  diamond_helmet:     { name: 'Diamond Helmet',       img: t('item/diamond_helmet') },
+  diamond_chestplate: { name: 'Diamond Chestplate',   img: t('item/diamond_chestplate') },
+  diamond_leggings:   { name: 'Diamond Leggings',     img: t('item/diamond_leggings') },
+  diamond_boots:      { name: 'Diamond Boots',        img: t('item/diamond_boots') },
+  // Utility
+  crafting_table:    { name: 'Crafting Table',        img: t('block/crafting_table_front') },
+  furnace:           { name: 'Furnace',               img: t('block/furnace_front_off') },
+  torch:             { name: 'Torch',                 img: t('block/torch') },
+  ladder:            { name: 'Ladder',                img: t('block/ladder') },
+  bookshelf:         { name: 'Bookshelf',             img: t('block/bookshelf') },
+  tnt:               { name: 'TNT',                   img: t('block/tnt_side') },
+  bucket:            { name: 'Bucket',                img: t('item/bucket') },
+  shears:            { name: 'Shears',                img: t('item/shears') },
+  compass:           { name: 'Compass',               img: t('item/compass_16') },
+  clock:             { name: 'Clock',                 img: t('item/clock_16') },
+  fishing_rod:       { name: 'Fishing Rod',           img: t('item/fishing_rod') },
+  flint_and_steel:   { name: 'Flint and Steel',       img: t('item/flint_and_steel') },
+  map:               { name: 'Map',                   img: t('item/filled_map') },
+  lead:              { name: 'Lead',                  img: t('item/lead') },
+  oak_boat:          { name: 'Oak Boat',              img: t('item/oak_boat') },
+  minecart:          { name: 'Minecart',              img: t('item/minecart') },
+  // Blocks
+  oak_slab:          { name: 'Oak Slab',              img: t('block/oak_planks') },
+  cobblestone_slab:  { name: 'Cobblestone Slab',      img: t('block/cobblestone') },
+  stone_slab:        { name: 'Stone Slab',            img: t('block/stone') },
+  stone_brick_slab:  { name: 'Stone Brick Slab',      img: t('block/stone_bricks') },
+  oak_stairs:        { name: 'Oak Stairs',            img: t('block/oak_planks') },
+  oak_fence:         { name: 'Oak Fence',             img: t('block/oak_planks') },
+  oak_fence_gate:    { name: 'Oak Fence Gate',        img: t('block/oak_planks') },
+  oak_door:          { name: 'Oak Door',              img: t('item/oak_door') },
+  iron_door:         { name: 'Iron Door',             img: t('item/iron_door') },
+  oak_trapdoor:      { name: 'Oak Trapdoor',          img: t('block/oak_trapdoor') },
+  iron_trapdoor:     { name: 'Iron Trapdoor',         img: t('block/iron_trapdoor') },
+  snow_block:        { name: 'Snow Block',            img: t('block/snow') },
+  glass_pane:        { name: 'Glass Pane',            img: t('block/glass') },
+  iron_bars:         { name: 'Iron Bars',             img: t('block/iron_bars') },
+  iron_block:        { name: 'Iron Block',            img: t('block/iron_block') },
+  gold_block:        { name: 'Gold Block',            img: t('block/gold_block') },
+  diamond_block:     { name: 'Diamond Block',         img: t('block/diamond_block') },
+  coal_block:        { name: 'Coal Block',            img: t('block/coal_block') },
+  white_bed:         { name: 'White Bed',             img: t('item/white_bed') },
+  white_carpet:      { name: 'White Carpet',          img: t('block/white_wool') },
+  painting:          { name: 'Painting',              img: t('item/painting') },
+  item_frame:        { name: 'Item Frame',            img: t('item/item_frame') },
+  enchanting_table:  { name: 'Enchanting Table',      img: t('block/enchanting_table_top') },
+  anvil:             { name: 'Anvil',                 img: t('block/anvil') },
+  dispenser:         { name: 'Dispenser',             img: t('block/dispenser_front') },
+  dropper:           { name: 'Dropper',               img: t('block/dropper_front') },
+  sticky_piston:     { name: 'Sticky Piston',         img: t('block/piston_top_sticky') },
+  note_block:        { name: 'Note Block',            img: t('block/note_block') },
+  jukebox:           { name: 'Jukebox',               img: t('block/jukebox_top') },
+  lever:             { name: 'Lever',                 img: t('block/lever') },
+  redstone_torch:    { name: 'Redstone Torch',        img: t('block/redstone_torch') },
+  repeater:          { name: 'Repeater',              img: t('block/repeater_off') },
+  comparator:        { name: 'Comparator',            img: t('block/comparator_off') },
+  hopper:            { name: 'Hopper',                img: t('block/hopper_outside') },
+  crossbow:          { name: 'Crossbow',              img: t('item/crossbow_standby') },
+  oak_pressure_plate:{ name: 'Oak Pressure Plate',    img: t('block/oak_planks') },
+  stone_pressure_plate:{ name: 'Stone Pressure Plate',img: t('block/stone') },
+  stone_button:      { name: 'Stone Button',          img: t('block/stone') },
+  // Food
+  bread:             { name: 'Bread',                 img: t('item/bread') },
+  cookie:            { name: 'Cookie',                img: t('item/cookie') },
+  mushroom_stew:     { name: 'Mushroom Stew',         img: t('item/mushroom_stew') },
+  cake:              { name: 'Cake',                  img: t('block/cake_top') },
+};
+
+/* ================================================================
+   INVENTORY CATEGORIES  { label, items[] }
+   ================================================================ */
+const CATEGORIES = [
+  {
+    label: '🪵 Wood',
+    items: [
+      'oak_log','spruce_log','birch_log','jungle_log','acacia_log','dark_oak_log',
+      'oak_planks','spruce_planks','birch_planks','jungle_planks','acacia_planks','dark_oak_planks',
+      'stick',
+    ],
+  },
+  {
+    label: '🪨 Stone',
+    items: [
+      'cobblestone','stone','stone_bricks','mossy_cobblestone',
+      'granite','diorite','andesite',
+      'sand','gravel','dirt','glass','obsidian','netherrack',
+      'snowball','clay_ball','brick','nether_brick',
+    ],
+  },
+  {
+    label: '⛏ Ores',
+    items: [
+      'coal','charcoal','iron_ingot','gold_ingot','diamond','emerald',
+      'lapis_lazuli','redstone','glowstone_dust','nether_quartz',
+    ],
+  },
+  {
+    label: '🌿 Nature',
+    items: [
+      'string','white_wool','feather','leather','slimeball','flint',
+      'gunpowder','bone','blaze_rod',
+      'sugar_cane','wheat','sugar','cocoa_beans','egg',
+      'bowl','red_mushroom','brown_mushroom','milk_bucket',
+      'paper','book',
+      'arrow','bow',
+    ],
+  },
+  {
+    label: '⚙ Special',
+    items: [
+      'iron_block','redstone_torch','piston','chest','tripwire_hook',
+    ],
+  },
+];
+
+/* ================================================================
+   ITEM TAGS
+   ================================================================ */
+const TAGS = {
+  plank: ['oak_planks','spruce_planks','birch_planks','jungle_planks','acacia_planks','dark_oak_planks'],
+  log:   ['oak_log','spruce_log','birch_log','jungle_log','acacia_log','dark_oak_log'],
+  wool:  ['white_wool'],
+  stone_like: ['cobblestone'],
+};
+
+/* ================================================================
+   RECIPES
+   pattern rows can be shorter than 3 (jagged arrays ok).
+   Use null for empty cell, '#tag' for item tag.
+   ================================================================ */
+const RECIPES = [
+  // ── Planks from logs (shapeless) ──────────────────────────────
+  { sl: true, ing: ['oak_log'],       res: { id: 'oak_planks',       n: 4 } },
+  { sl: true, ing: ['spruce_log'],    res: { id: 'spruce_planks',    n: 4 } },
+  { sl: true, ing: ['birch_log'],     res: { id: 'birch_planks',     n: 4 } },
+  { sl: true, ing: ['jungle_log'],    res: { id: 'jungle_planks',    n: 4 } },
+  { sl: true, ing: ['acacia_log'],    res: { id: 'acacia_planks',    n: 4 } },
+  { sl: true, ing: ['dark_oak_log'],  res: { id: 'dark_oak_planks',  n: 4 } },
+
+  // ── Basic shaped ──────────────────────────────────────────────
+  // Sticks
+  { p: [['#plank'],['#plank']],                                      res: { id: 'stick',          n: 4 } },
+  // Crafting Table
+  { p: [['#plank','#plank'],['#plank','#plank']],                    res: { id: 'crafting_table', n: 1 } },
+  // Chest
+  { p: [['#plank','#plank','#plank'],['#plank',null,'#plank'],['#plank','#plank','#plank']], res: { id: 'chest', n: 1 } },
+  // Furnace
+  { p: [['cobblestone','cobblestone','cobblestone'],['cobblestone',null,'cobblestone'],['cobblestone','cobblestone','cobblestone']], res: { id: 'furnace', n: 1 } },
+  // Torch (coal)
+  { p: [['coal'],['stick']],                                         res: { id: 'torch',          n: 4 } },
+  // Torch (charcoal)
+  { p: [['charcoal'],['stick']],                                     res: { id: 'torch',          n: 4 } },
+
+  // ── Wooden tools ──────────────────────────────────────────────
+  { p: [['#plank'],['#plank'],['stick']],                            res: { id: 'wooden_sword',   n: 1 } },
+  { p: [['#plank','#plank','#plank'],[null,'stick',null],[null,'stick',null]], res: { id: 'wooden_pickaxe', n: 1 } },
+  { p: [['#plank','#plank'],['#plank','stick'],[null,'stick']],      res: { id: 'wooden_axe',     n: 1 } },
+  { p: [['#plank'],[  'stick'],['stick']],                           res: { id: 'wooden_shovel',  n: 1 } },
+  { p: [['#plank','#plank'],[null,'stick'],[null,'stick']],          res: { id: 'wooden_hoe',     n: 1 } },
+
+  // ── Stone tools ───────────────────────────────────────────────
+  { p: [['cobblestone'],['cobblestone'],['stick']],                  res: { id: 'stone_sword',    n: 1 } },
+  { p: [['cobblestone','cobblestone','cobblestone'],[null,'stick',null],[null,'stick',null]], res: { id: 'stone_pickaxe',  n: 1 } },
+  { p: [['cobblestone','cobblestone'],['cobblestone','stick'],[null,'stick']], res: { id: 'stone_axe',  n: 1 } },
+  { p: [['cobblestone'],['stick'],['stick']],                        res: { id: 'stone_shovel',   n: 1 } },
+  { p: [['cobblestone','cobblestone'],[null,'stick'],[null,'stick']], res: { id: 'stone_hoe',     n: 1 } },
+
+  // ── Iron tools ────────────────────────────────────────────────
+  { p: [['iron_ingot'],['iron_ingot'],['stick']],                    res: { id: 'iron_sword',     n: 1 } },
+  { p: [['iron_ingot','iron_ingot','iron_ingot'],[null,'stick',null],[null,'stick',null]], res: { id: 'iron_pickaxe',   n: 1 } },
+  { p: [['iron_ingot','iron_ingot'],['iron_ingot','stick'],[null,'stick']], res: { id: 'iron_axe',  n: 1 } },
+  { p: [['iron_ingot'],['stick'],['stick']],                         res: { id: 'iron_shovel',    n: 1 } },
+  { p: [['iron_ingot','iron_ingot'],[null,'stick'],[null,'stick']],  res: { id: 'iron_hoe',       n: 1 } },
+
+  // ── Golden tools ──────────────────────────────────────────────
+  { p: [['gold_ingot'],['gold_ingot'],['stick']],                    res: { id: 'golden_sword',   n: 1 } },
+  { p: [['gold_ingot','gold_ingot','gold_ingot'],[null,'stick',null],[null,'stick',null]], res: { id: 'golden_pickaxe', n: 1 } },
+  { p: [['gold_ingot','gold_ingot'],['gold_ingot','stick'],[null,'stick']], res: { id: 'golden_axe',  n: 1 } },
+  { p: [['gold_ingot'],['stick'],['stick']],                         res: { id: 'golden_shovel',  n: 1 } },
+  { p: [['gold_ingot','gold_ingot'],[null,'stick'],[null,'stick']],  res: { id: 'golden_hoe',     n: 1 } },
+
+  // ── Diamond tools ─────────────────────────────────────────────
+  { p: [['diamond'],['diamond'],['stick']],                          res: { id: 'diamond_sword',  n: 1 } },
+  { p: [['diamond','diamond','diamond'],[null,'stick',null],[null,'stick',null]], res: { id: 'diamond_pickaxe', n: 1 } },
+  { p: [['diamond','diamond'],['diamond','stick'],[null,'stick']],   res: { id: 'diamond_axe',    n: 1 } },
+  { p: [['diamond'],['stick'],['stick']],                            res: { id: 'diamond_shovel', n: 1 } },
+  { p: [['diamond','diamond'],[null,'stick'],[null,'stick']],        res: { id: 'diamond_hoe',    n: 1 } },
+
+  // ── Leather armor ─────────────────────────────────────────────
+  { p: [['leather','leather','leather'],['leather',null,'leather']],                                                                  res: { id: 'leather_helmet',     n: 1 } },
+  { p: [['leather',null,'leather'],['leather','leather','leather'],['leather','leather','leather']],                                  res: { id: 'leather_chestplate', n: 1 } },
+  { p: [['leather','leather','leather'],['leather',null,'leather'],['leather',null,'leather']],                                       res: { id: 'leather_leggings',   n: 1 } },
+  { p: [['leather',null,'leather'],['leather',null,'leather']],                                                                       res: { id: 'leather_boots',      n: 1 } },
+
+  // ── Iron armor ────────────────────────────────────────────────
+  { p: [['iron_ingot','iron_ingot','iron_ingot'],['iron_ingot',null,'iron_ingot']],                                                   res: { id: 'iron_helmet',     n: 1 } },
+  { p: [['iron_ingot',null,'iron_ingot'],['iron_ingot','iron_ingot','iron_ingot'],['iron_ingot','iron_ingot','iron_ingot']],           res: { id: 'iron_chestplate', n: 1 } },
+  { p: [['iron_ingot','iron_ingot','iron_ingot'],['iron_ingot',null,'iron_ingot'],['iron_ingot',null,'iron_ingot']],                   res: { id: 'iron_leggings',   n: 1 } },
+  { p: [['iron_ingot',null,'iron_ingot'],['iron_ingot',null,'iron_ingot']],                                                           res: { id: 'iron_boots',      n: 1 } },
+
+  // ── Golden armor ──────────────────────────────────────────────
+  { p: [['gold_ingot','gold_ingot','gold_ingot'],['gold_ingot',null,'gold_ingot']],                                                   res: { id: 'golden_helmet',     n: 1 } },
+  { p: [['gold_ingot',null,'gold_ingot'],['gold_ingot','gold_ingot','gold_ingot'],['gold_ingot','gold_ingot','gold_ingot']],           res: { id: 'golden_chestplate', n: 1 } },
+  { p: [['gold_ingot','gold_ingot','gold_ingot'],['gold_ingot',null,'gold_ingot'],['gold_ingot',null,'gold_ingot']],                   res: { id: 'golden_leggings',   n: 1 } },
+  { p: [['gold_ingot',null,'gold_ingot'],['gold_ingot',null,'gold_ingot']],                                                           res: { id: 'golden_boots',      n: 1 } },
+
+  // ── Diamond armor ─────────────────────────────────────────────
+  { p: [['diamond','diamond','diamond'],['diamond',null,'diamond']],                                                                  res: { id: 'diamond_helmet',     n: 1 } },
+  { p: [['diamond',null,'diamond'],['diamond','diamond','diamond'],['diamond','diamond','diamond']],                                  res: { id: 'diamond_chestplate', n: 1 } },
+  { p: [['diamond','diamond','diamond'],['diamond',null,'diamond'],['diamond',null,'diamond']],                                       res: { id: 'diamond_leggings',   n: 1 } },
+  { p: [['diamond',null,'diamond'],['diamond',null,'diamond']],                                                                       res: { id: 'diamond_boots',      n: 1 } },
+
+  // ── Ranged & combat ───────────────────────────────────────────
+  { p: [[null,'stick','string'],['stick',null,'string'],[null,'stick','string']],   res: { id: 'bow',   n: 1 } },
+  { p: [['flint'],['stick'],['feather']],                            res: { id: 'arrow',          n: 4 } },
+  { p: [['stick','iron_ingot','stick'],['string','stick','string'],[null,'tripwire_hook',null]], res: { id: 'crossbow', n: 1 } },
+
+  // ── Misc tools ────────────────────────────────────────────────
+  { p: [['iron_ingot',null,'iron_ingot'],[null,'iron_ingot',null]],  res: { id: 'bucket',         n: 1 } },
+  { p: [[null,'iron_ingot'],['iron_ingot',null]],                    res: { id: 'shears',         n: 1 } },
+  { p: [[null,'iron_ingot',null],['iron_ingot','redstone','iron_ingot'],[null,'iron_ingot',null]], res: { id: 'compass', n: 1 } },
+  { p: [[null,'gold_ingot',null],['gold_ingot','redstone','gold_ingot'],[null,'gold_ingot',null]], res: { id: 'clock',   n: 1 } },
+  { p: [['iron_ingot',null],[ null,'flint']],                        res: { id: 'flint_and_steel',n: 1 } },
+  { p: [[null,null,'stick'],[null,'stick','string'],['stick',null,'string']], res: { id: 'fishing_rod', n: 1 } },
+  { p: [['paper','paper','paper'],['paper','compass','paper'],['paper','paper','paper']], res: { id: 'map', n: 1 } },
+  { p: [['stick',null,'stick'],['stick','stick','stick'],['stick',null,'stick']], res: { id: 'ladder',  n: 3 } },
+  { p: [['string','string',null],['string','slimeball',null],[null,null,'string']], res: { id: 'lead',   n: 2 } },
+  { p: [['stick'],['cobblestone']],                                  res: { id: 'lever',          n: 1 } },
+  { sl: true, ing: ['stone'],                                        res: { id: 'stone_button',   n: 1 } },
+
+  // ── Blocks ────────────────────────────────────────────────────
+  { p: [['cobblestone','cobblestone','cobblestone'],[null,'bow',null],['cobblestone','redstone','cobblestone']], res: { id: 'dispenser', n: 1 } },
+  { p: [['cobblestone','cobblestone','cobblestone'],[null,null,null],['cobblestone','redstone','cobblestone']], res: { id: 'dropper',   n: 1 } },
+  { p: [['#plank','#plank','#plank'],['cobblestone','iron_ingot','cobblestone'],['cobblestone','redstone','cobblestone']], res: { id: 'piston', n: 1 } },
+  { p: [['slimeball'],['piston']],                                   res: { id: 'sticky_piston',  n: 1 } },
+  { p: [['redstone'],['stick']],                                     res: { id: 'redstone_torch', n: 1 } },
+  { p: [['redstone_torch','redstone','redstone_torch'],['stone','stone','stone']], res: { id: 'repeater', n: 1 } },
+  { p: [[null,'redstone_torch',null],['redstone_torch','nether_quartz','redstone_torch'],['stone','stone','stone']], res: { id: 'comparator', n: 1 } },
+  { p: [['iron_ingot',null,'iron_ingot'],['iron_ingot','chest','iron_ingot'],[null,'iron_ingot',null]], res: { id: 'hopper', n: 1 } },
+  { p: [['#plank','#plank','#plank'],['#plank','redstone','#plank'],['#plank','#plank','#plank']], res: { id: 'note_block', n: 1 } },
+  { p: [['#plank','#plank','#plank'],['#plank','diamond','#plank'],['#plank','#plank','#plank']],  res: { id: 'jukebox',    n: 1 } },
+  { p: [[null,'book',null],['diamond','obsidian','diamond'],['obsidian','obsidian','obsidian']],   res: { id: 'enchanting_table', n: 1 } },
+  { p: [['iron_block','iron_block','iron_block'],[null,'iron_ingot',null],['iron_ingot','iron_ingot','iron_ingot']], res: { id: 'anvil', n: 1 } },
+  { p: [['iron_ingot','iron_ingot','iron_ingot'],['iron_ingot','iron_ingot','iron_ingot'],['iron_ingot','iron_ingot','iron_ingot']], res: { id: 'iron_block',    n: 1 } },
+  { p: [['gold_ingot','gold_ingot','gold_ingot'],['gold_ingot','gold_ingot','gold_ingot'],['gold_ingot','gold_ingot','gold_ingot']], res: { id: 'gold_block',    n: 1 } },
+  { p: [['diamond','diamond','diamond'],['diamond','diamond','diamond'],['diamond','diamond','diamond']],           res: { id: 'diamond_block', n: 1 } },
+  { p: [['coal','coal','coal'],['coal','coal','coal'],['coal','coal','coal']],                     res: { id: 'coal_block',    n: 1 } },
+  { p: [['stone','stone'],['stone','stone']],                        res: { id: 'stone_bricks',   n: 4 } },
+  { p: [['gunpowder','sand','gunpowder'],['sand','gunpowder','sand'],['gunpowder','sand','gunpowder']], res: { id: 'tnt', n: 1 } },
+  { p: [['#plank','#plank','#plank'],['book','book','book'],['#plank','#plank','#plank']],         res: { id: 'bookshelf',     n: 1 } },
+  { p: [['glass','glass','glass'],['glass','glass','glass']],        res: { id: 'glass_pane',     n: 16 } },
+  { p: [['iron_ingot','iron_ingot','iron_ingot'],['iron_ingot','iron_ingot','iron_ingot']],        res: { id: 'iron_bars',     n: 16 } },
+  { p: [['snowball','snowball'],['snowball','snowball']],             res: { id: 'snow_block',     n: 1 } },
+
+  // ── Slabs ─────────────────────────────────────────────────────
+  { p: [['#plank','#plank','#plank']],                               res: { id: 'oak_slab',           n: 6 } },
+  { p: [['cobblestone','cobblestone','cobblestone']],                res: { id: 'cobblestone_slab',   n: 6 } },
+  { p: [['stone','stone','stone']],                                  res: { id: 'stone_slab',         n: 6 } },
+  { p: [['stone_bricks','stone_bricks','stone_bricks']],            res: { id: 'stone_brick_slab',   n: 6 } },
+
+  // ── Stairs ────────────────────────────────────────────────────
+  { p: [['#plank',null,null],['#plank','#plank',null],['#plank','#plank','#plank']], res: { id: 'oak_stairs', n: 4 } },
+
+  // ── Fence / Gate ─────────────────────────────────────────────
+  { p: [['#plank','stick','#plank'],['#plank','stick','#plank']],    res: { id: 'oak_fence',      n: 3 } },
+  { p: [['stick','#plank','stick'],['stick','#plank','stick']],      res: { id: 'oak_fence_gate', n: 1 } },
+
+  // ── Doors & Trapdoors ─────────────────────────────────────────
+  { p: [['#plank','#plank'],['#plank','#plank'],['#plank','#plank']],res: { id: 'oak_door',       n: 3 } },
+  { p: [['iron_ingot','iron_ingot'],['iron_ingot','iron_ingot'],['iron_ingot','iron_ingot']], res: { id: 'iron_door', n: 3 } },
+  { p: [['#plank','#plank','#plank'],['#plank','#plank','#plank']],  res: { id: 'oak_trapdoor',   n: 2 } },
+  { p: [['iron_ingot','iron_ingot'],['iron_ingot','iron_ingot']],    res: { id: 'iron_trapdoor',  n: 1 } },
+
+  // ── Vehicles ──────────────────────────────────────────────────
+  { p: [['iron_ingot',null,'iron_ingot'],['iron_ingot','iron_ingot','iron_ingot']], res: { id: 'minecart',  n: 1 } },
+  { p: [['#plank',null,'#plank'],['#plank','#plank','#plank']],      res: { id: 'oak_boat',       n: 1 } },
+
+  // ── Decorations ───────────────────────────────────────────────
+  { p: [['stick','stick','stick'],['stick','white_wool','stick'],['stick','stick','stick']],  res: { id: 'painting',    n: 1 } },
+  { p: [['stick','stick','stick'],['stick','leather','stick'],['stick','stick','stick']],    res: { id: 'item_frame',  n: 1 } },
+  { p: [['white_wool','white_wool','white_wool'],['#plank','#plank','#plank']],              res: { id: 'white_bed',   n: 1 } },
+  { p: [['white_wool','white_wool']],                                res: { id: 'white_carpet',         n: 3 } },
+  { p: [['#plank','#plank']],                                        res: { id: 'oak_pressure_plate',   n: 1 } },
+  { p: [['stone','stone']],                                          res: { id: 'stone_pressure_plate', n: 1 } },
+
+  // ── Food ──────────────────────────────────────────────────────
+  { p: [['wheat','wheat','wheat']],                                  res: { id: 'bread',   n: 1 } },
+  { p: [['wheat','cocoa_beans','wheat']],                            res: { id: 'cookie',  n: 8 } },
+  { p: [['milk_bucket','milk_bucket','milk_bucket'],['sugar','egg','sugar'],['wheat','wheat','wheat']], res: { id: 'cake', n: 1 } },
+  { sl: true, ing: ['bowl','red_mushroom','brown_mushroom'],         res: { id: 'mushroom_stew', n: 1 } },
+
+  // ── Paper / Books ─────────────────────────────────────────────
+  { p: [['sugar_cane','sugar_cane','sugar_cane']],                   res: { id: 'paper',  n: 3 } },
+  { sl: true, ing: ['paper','paper','paper','leather'],              res: { id: 'book',   n: 1 } },
+  // Tripwire hook
+  { p: [['iron_ingot'],['stick'],['#plank']],                        res: { id: 'tripwire_hook', n: 2 } },
+];
+
+/* ================================================================
+   RECIPE MATCHING ENGINE
+   ================================================================ */
+function cellOf(grid2d, r, c) {
+  const row = grid2d[r];
+  return row ? (row[c] ?? null) : null;
+}
+
+function getBounds(grid2d) {
+  let r0 = Infinity, r1 = -Infinity, c0 = Infinity, c1 = -Infinity;
+  for (let r = 0; r < grid2d.length; r++) {
+    const row = grid2d[r] || [];
+    for (let c = 0; c < row.length; c++) {
+      if (row[c]) { r0 = Math.min(r0, r); r1 = Math.max(r1, r); c0 = Math.min(c0, c); c1 = Math.max(c1, c); }
+    }
+  }
+  return r0 === Infinity ? null : { r0, r1, c0, c1 };
+}
+
+function slotMatch(item, slot) {
+  if (!slot) return !item;
+  if (!item) return false;
+  if (slot[0] === '#') return (TAGS[slot.slice(1)] || []).includes(item);
+  return item === slot;
+}
+
+function testOrientation(gridRows, pat) {
+  const gb = getBounds(gridRows);
+  const pb = getBounds(pat);
+  if (!gb && !pb) return true;
+  if (!gb || !pb) return false;
+  const gh = gb.r1 - gb.r0 + 1, gw = gb.c1 - gb.c0 + 1;
+  const ph = pb.r1 - pb.r0 + 1, pw = pb.c1 - pb.c0 + 1;
+  if (gh !== ph || gw !== pw) return false;
+  for (let r = 0; r < gh; r++)
+    for (let c = 0; c < gw; c++)
+      if (!slotMatch(gridRows[gb.r0 + r][gb.c0 + c], cellOf(pat, pb.r0 + r, pb.c0 + c)))
+        return false;
+  return true;
+}
+
+function mirrorPat(pat) { return pat.map(row => [...row].reverse()); }
+
+function matchShaped(grid9, recipe) {
+  const gridRows = [
+    [grid9[0], grid9[1], grid9[2]],
+    [grid9[3], grid9[4], grid9[5]],
+    [grid9[6], grid9[7], grid9[8]],
+  ];
+  return testOrientation(gridRows, recipe.p) || testOrientation(gridRows, mirrorPat(recipe.p));
+}
+
+function matchShapeless(grid9, recipe) {
+  const items = grid9.filter(Boolean);
+  const needed = [...recipe.ing];
+  if (items.length !== needed.length) return false;
+  const used = new Array(needed.length).fill(false);
+  for (const item of items) {
+    const idx = needed.findIndex((s, i) => !used[i] && slotMatch(item, s));
+    if (idx === -1) return false;
+    used[idx] = true;
+  }
+  return true;
+}
+
+function craft(grid9) {
+  for (const r of RECIPES) {
+    if (r.sl ? matchShapeless(grid9, r) : matchShaped(grid9, r)) return r.res;
+  }
+  return null;
+}
+
+/* ================================================================
+   APP STATE
+   ================================================================ */
+let craftGrid = Array(9).fill(null);   // item IDs or null
+let heldItem  = null;                  // item ID or null
+let activeTab = 0;
+let craftResult = null;                // { id, n } or null
+
+/* ================================================================
+   DOM HELPERS
+   ================================================================ */
+function renderSlot(el, id, count) {
+  el.innerHTML = '';
+  if (!id || !ITEMS[id]) return;
+  const img = document.createElement('img');
+  img.src = ITEMS[id].img;
+  img.alt = ITEMS[id].name;
+  const fb = document.createElement('span');
+  fb.className = 'slot-fb';
+  fb.textContent = ITEMS[id].name.charAt(0).toUpperCase();
+  img.onerror = () => { img.style.display = 'none'; fb.style.display = 'block'; };
+  el.appendChild(img);
+  el.appendChild(fb);
+  if (count > 1) {
+    const b = document.createElement('span');
+    b.className = 'badge';
+    b.textContent = count;
+    el.appendChild(b);
+  }
+}
+
+function itemImg(id, size) {
+  if (!id || !ITEMS[id]) return document.createDocumentFragment();
+  const img = document.createElement('img');
+  img.src = ITEMS[id].img;
+  img.alt = ITEMS[id].name;
+  if (size) { img.style.width = size + 'px'; img.style.height = size + 'px'; }
+  img.onerror = () => { img.style.display = 'none'; };
+  return img;
+}
+
+/* ================================================================
+   BUILD CRAFTING GRID
+   ================================================================ */
+const craftGridEl = document.getElementById('craft-grid');
+for (let i = 0; i < 9; i++) {
+  const s = document.createElement('div');
+  s.className = 'slot craft-slot';
+  s.dataset.idx = i;
+  craftGridEl.appendChild(s);
+}
+
+function renderCraftGrid() {
+  craftGridEl.querySelectorAll('.craft-slot').forEach((s, i) => {
+    renderSlot(s, craftGrid[i], 1);
+  });
+  updateCraftResult();
+}
+
+/* ================================================================
+   BUILD INVENTORY
+   ================================================================ */
+function buildTabs() {
+  const tabBar = document.getElementById('inv-tabs');
+  tabBar.innerHTML = '';
+  CATEGORIES.forEach((cat, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'inv-tab' + (i === activeTab ? ' active' : '');
+    btn.textContent = cat.label;
+    btn.addEventListener('click', () => { activeTab = i; buildTabs(); buildInv(); });
+    tabBar.appendChild(btn);
+  });
+}
+
+function buildInv() {
+  const grid = document.getElementById('inv-grid');
+  grid.innerHTML = '';
+  const cat = CATEGORIES[activeTab];
+  cat.items.forEach(id => {
+    if (!ITEMS[id]) return;
+    const s = document.createElement('div');
+    s.className = 'slot inv-slot';
+    s.dataset.id = id;
+    s.title = ITEMS[id].name;
+    renderSlot(s, id, null);
+    s.addEventListener('click', () => pickItem(id));
+    s.addEventListener('touchstart', e => {
+      tooltipShow(ITEMS[id].name, e.touches[0]);
+    }, { passive: true });
+    s.addEventListener('touchend', tooltipHide);
+    grid.appendChild(s);
+  });
+}
+
+/* ================================================================
+   CRAFT RESULT
+   ================================================================ */
+const outputEl = document.getElementById('output-slot');
+const arrowEl  = document.getElementById('craft-arrow');
+
+function updateCraftResult() {
+  craftResult = craft(craftGrid);
+  if (craftResult && ITEMS[craftResult.id]) {
+    renderSlot(outputEl, craftResult.id, craftResult.n > 1 ? craftResult.n : null);
+    outputEl.classList.add('has-result');
+    arrowEl.classList.add('lit');
+  } else {
+    outputEl.innerHTML = '';
+    outputEl.classList.remove('has-result');
+    arrowEl.classList.remove('lit');
+  }
+}
+
+outputEl.addEventListener('click', collectResult);
+
+function collectResult() {
+  if (!craftResult || !ITEMS[craftResult.id]) return;
+  showToast('Crafted: ' + ITEMS[craftResult.id].name + (craftResult.n > 1 ? ' ×' + craftResult.n : ''));
+  craftGrid = Array(9).fill(null);
+  heldItem = null;
+  renderCraftGrid();
+  renderHeldBar();
+}
+
+/* ================================================================
+   CRAFTING SLOT INTERACTION
+   ================================================================ */
+craftGridEl.addEventListener('click', e => {
+  const slot = e.target.closest('.craft-slot');
+  if (!slot) return;
+  const idx = parseInt(slot.dataset.idx);
+  if (heldItem) {
+    // Intentional: place held item into slot, replacing whatever is there.
+    // This mimics Minecraft creative-mode left-click behaviour.
+    craftGrid[idx] = heldItem;
+  } else {
+    // Pick up item from slot
+    if (craftGrid[idx]) {
+      heldItem = craftGrid[idx];
+      craftGrid[idx] = null;
+      renderHeldBar();
+    }
+  }
+  renderCraftGrid();
+});
+
+// Long-press to clear a craft slot
+let longPressTimer = null;
+craftGridEl.addEventListener('touchstart', e => {
+  const slot = e.target.closest('.craft-slot');
+  if (!slot) return;
+  longPressTimer = setTimeout(() => {
+    const idx = parseInt(slot.dataset.idx);
+    craftGrid[idx] = null;
+    renderCraftGrid();
+    showToast('Slot cleared');
+  }, 600);
+}, { passive: true });
+craftGridEl.addEventListener('touchend', () => { clearTimeout(longPressTimer); }, { passive: true });
+craftGridEl.addEventListener('touchmove', () => { clearTimeout(longPressTimer); }, { passive: true });
+
+/* ================================================================
+   HELD ITEM BAR
+   ================================================================ */
+const heldBar     = document.getElementById('held-bar');
+const heldPreview = document.getElementById('held-preview');
+const heldName    = document.getElementById('held-name');
+
+function pickItem(id) {
+  heldItem = id;
+  renderHeldBar();
+}
+
+function renderHeldBar() {
+  if (heldItem && ITEMS[heldItem]) {
+    heldBar.classList.add('visible');
+    heldPreview.innerHTML = '';
+    heldPreview.appendChild(itemImg(heldItem, 36));
+    heldName.textContent = ITEMS[heldItem].name;
+    // Highlight inv slots that match
+    document.querySelectorAll('.inv-slot').forEach(s => {
+      s.classList.toggle('held-highlight', s.dataset.id === heldItem);
+    });
+  } else {
+    heldItem = null;
+    heldBar.classList.remove('visible');
+    document.querySelectorAll('.inv-slot').forEach(s => s.classList.remove('held-highlight'));
+  }
+}
+
+document.getElementById('deselect-btn').addEventListener('click', () => {
+  heldItem = null;
+  renderHeldBar();
+});
+
+/* ================================================================
+   RECIPE BOOK
+   ================================================================ */
+function resolveSlot(slot) {
+  if (!slot) return null;
+  if (slot[0] === '#') return (TAGS[slot.slice(1)] || [])[0] || null;
+  return slot;
+}
+
+function patternTo9(pat) {
+  const grid = Array(9).fill(null);
+  for (let r = 0; r < Math.min(pat.length, 3); r++) {
+    const row = pat[r] || [];
+    for (let c = 0; c < Math.min(row.length, 3); c++) {
+      grid[r * 3 + c] = resolveSlot(row[c]);
+    }
+  }
+  return grid;
+}
+
+function buildRecipeBook(filter) {
+  const list = document.getElementById('recipe-list');
+  list.innerHTML = '';
+  const q = (filter || '').toLowerCase().trim();
+
+  for (const recipe of RECIPES) {
+    const resId = recipe.res.id;
+    if (!ITEMS[resId]) continue;
+    const resName = ITEMS[resId].name;
+    if (q && !resName.toLowerCase().includes(q)) continue;
+
+    let grid9;
+    if (recipe.sl) {
+      grid9 = Array(9).fill(null);
+      recipe.ing.forEach((s, i) => { if (i < 9) grid9[i] = resolveSlot(s); });
+    } else {
+      grid9 = patternTo9(recipe.p);
+    }
+
+    const entry = document.createElement('div');
+    entry.className = 'recipe-entry';
+
+    // Mini 3×3 grid
+    const miniGrid = document.createElement('div');
+    miniGrid.className = 'recipe-mini-grid';
+    for (let i = 0; i < 9; i++) {
+      const s = document.createElement('div');
+      s.className = 'rms';
+      if (grid9[i] && ITEMS[grid9[i]]) {
+        const img = document.createElement('img');
+        img.src = ITEMS[grid9[i]].img;
+        img.alt = ITEMS[grid9[i]].name.charAt(0);
+        img.onerror = () => { img.style.display = 'none'; s.textContent = ITEMS[grid9[i]].name.charAt(0); };
+        s.appendChild(img);
+      }
+      miniGrid.appendChild(s);
+    }
+    entry.appendChild(miniGrid);
+
+    const arr = document.createElement('span');
+    arr.className = 'rm-arr';
+    arr.textContent = '→';
+    entry.appendChild(arr);
+
+    const res = document.createElement('div');
+    res.className = 'rm-result';
+    const rImg = document.createElement('img');
+    rImg.src = ITEMS[resId].img;
+    rImg.alt = resName;
+    rImg.onerror = () => { rImg.style.display = 'none'; };
+    res.appendChild(rImg);
+    res.appendChild(document.createTextNode(resName + (recipe.res.n > 1 ? ' ×' + recipe.res.n : '')));
+    entry.appendChild(res);
+
+    // Tap to load recipe into grid
+    entry.addEventListener('click', () => {
+      craftGrid = [...grid9];
+      heldItem = null;
+      renderCraftGrid();
+      renderHeldBar();
+      document.getElementById('recipe-modal').classList.remove('open');
+      showToast('Loaded: ' + resName);
+    });
+
+    list.appendChild(entry);
+  }
+
+  if (!list.children.length) {
+    list.innerHTML = '<p style="color:#666;font-size:0.7rem;padding:8px">No recipes found.</p>';
+  }
+}
+
+document.getElementById('recipe-btn').addEventListener('click', () => {
+  document.getElementById('recipe-search').value = '';
+  buildRecipeBook('');
+  document.getElementById('recipe-modal').classList.add('open');
+});
+
+document.getElementById('recipe-close-btn').addEventListener('click', () => {
+  document.getElementById('recipe-modal').classList.remove('open');
+});
+
+document.getElementById('recipe-search').addEventListener('input', e => {
+  buildRecipeBook(e.target.value);
+});
+
+/* ================================================================
+   CLEAR GRID
+   ================================================================ */
+document.getElementById('clear-btn').addEventListener('click', () => {
+  craftGrid = Array(9).fill(null);
+  renderCraftGrid();
+  showToast('Grid cleared');
+});
+
+/* ================================================================
+   TOAST
+   ================================================================ */
+let toastTimer = null;
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+}
+
+/* ================================================================
+   TOOLTIP (long-press / hover on inventory items)
+   ================================================================ */
+const tooltipEl = document.getElementById('tooltip');
+function tooltipShow(text, touch) {
+  tooltipEl.textContent = text;
+  tooltipEl.style.display = 'block';
+  tooltipEl.style.left = Math.min(touch.clientX + 10, window.innerWidth - 170) + 'px';
+  tooltipEl.style.top  = Math.max(touch.clientY - 36, 4) + 'px';
+}
+function tooltipHide() { tooltipEl.style.display = 'none'; }
+
+/* ================================================================
+   INIT
+   ================================================================ */
+buildTabs();
+buildInv();
+renderCraftGrid();
+</script>
+</body>
+</html>
